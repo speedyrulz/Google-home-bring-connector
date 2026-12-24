@@ -71,13 +71,11 @@ async def test_remove(bring_server):
         await session.close()
 
 
-async def test_network_error_is_reported_as_unavailable(monkeypatch):
-    import bring_api.bring
-
+async def test_network_error_is_reported_as_unavailable(redirect_bring):
     from keep_to_bring.bring_sink import BringUnavailable
 
     # Nothing listens on port 9 (discard) on localhost.
-    monkeypatch.setattr(bring_api.bring, "API_BASE_URL", "http://127.0.0.1:9/rest/")
+    redirect_bring("http://127.0.0.1:9/rest/")
     async with aiohttp.ClientSession() as session:
         sink = BringSink("a@b.c", "pw", None, session)
         with pytest.raises(BringUnavailable, match="internet connection"):

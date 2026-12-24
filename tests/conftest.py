@@ -19,6 +19,7 @@ import gpsoauth
 import pytest
 from aiohttp import web
 from gkeepapi import node as keep_node
+from yarl import URL
 
 from keep_to_bring.config import GoogleAccount, default_device_id
 
@@ -308,10 +309,30 @@ class FakeBringServer:
 
 
 @pytest.fixture
-def bring_server(monkeypatch: pytest.MonkeyPatch):
+def redirect_bring(monkeypatch: pytest.MonkeyPatch):
+    """Point every Bring! client created in a test at another base URL.
+
+    Sets the URL on the client itself. Patching ``API_BASE_URL`` is not enough:
+    since bring-api 1.2 it is a default argument, fixed when the module loads,
+    so the tests would talk to the real Bring! service.
+    """
+    original_init = bring_api.bring.Bring.__init__
+
+    def redirect(base_url: str) -> None:
+        def patched_init(self, *args, **kwargs):
+            original_init(self, *args, **kwargs)
+            self.url = URL(base_url)
+
+        monkeypatch.setattr(bring_api.bring.Bring, "__init__", patched_init)
+
+    return redirect
+
+
+@pytest.fixture
+def bring_server(redirect_bring):
     server = FakeBringServer()
     server.start()
-    monkeypatch.setattr(bring_api.bring, "API_BASE_URL", server.base_url)
+    redirect_bring(server.base_url)
     try:
         yield server
     finally:
